@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Plantões - Controle de Horas</title>
+    <!-- PWA metas -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2c7da0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <!-- SheetJS -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * { box-sizing: border-box; font-family: system-ui, 'Segoe UI', 'Helvetica Neue', sans-serif; }
+        body { background: #eef2f5; margin: 0; padding: 16px; }
+        .container { max-width: 800px; margin: 0 auto; }
+
+        /* Estilo das abas */
+        .tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            background: white;
+            border-radius: 60px;
+            padding: 6px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+        .tab-btn {
+            flex: 1;
+            background: transparent;
+            border: none;
+            padding: 12px 8px;
+            border-radius: 60px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #1e4663;
+            cursor: pointer;
+            transition: 0.2s;
+            text-align: center;
+        }
+        .tab-btn.active { background: #2c7da0; color: white; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+        .tab-content { display: none; animation: fade 0.2s ease; }
+        .tab-content.active { display: block; }
+        @keyframes fade {
+            from { opacity: 0; transform: translateY(5px);}
+            to { opacity: 1; transform: translateY(0);}
+        }
+
+        /* Cards */
+        .card {
+            background: white;
+            border-radius: 28px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+            padding: 20px 24px;
+            margin-bottom: 28px;
+        }
+        .card-header {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 18px;
+            color: #1e2a3e;
+            border-left: 6px solid #2c7da0;
+            padding-left: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .input-group { margin-bottom: 20px; display: flex; flex-direction: column; gap: 6px; }
+        .row-2inputs { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+        .row-2inputs > div { flex: 1; min-width: 120px; }
+        label { font-weight: 600; color: #1e4663; font-size: 0.9rem; }
+        input, select, button {
+            border-radius: 60px;
+            border: 1px solid #cbd5e1;
+            padding: 12px 18px;
+            font-size: 1rem;
+            transition: 0.2s;
+        }
+        input:focus, select:focus {
+            outline: none;
+            border-color: #2c7da0;
+            box-shadow: 0 0 0 3px rgba(44,125,160,0.2);
+        }
+        button {
+            background: #2c7da0;
+            color: white;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+        }
+        button:hover { background: #1f5e7a; transform: scale(0.98); }
+        .btn-secondary { background: #e2e8f0; color: #1e4663; border: 1px solid #cbd5e1; }
+        .btn-secondary:hover { background: #cbd5e1; }
+        .btn-danger { background: #ef4444; }
+        .btn-danger:hover { background: #dc2626; }
+        .btn-excel { background: #1e7e34; }
+        .btn-excel:hover { background: #155d27; }
+        .btn-backup { background: #f39c12; color: #1e2a3e; }
+        .btn-backup:hover { background: #e67e22; }
+        .btn-restore { background: #9b59b6; }
+        .btn-restore:hover { background: #7d3c98; }
+        .btn-hide { background: #6c757d; }
+        .btn-hide:hover { background: #5a6268; }
+        .inline-check { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+        .inline-check input { width: 22px; height: 22px; margin: 0; }
+        .badge { display: inline-block; background: #eef2ff; padding: 4px 12px; border-radius: 40px; font-size: 0.8rem; font-weight: 500; }
+        .info-dia { background: #fef9e3; padding: 10px 14px; border-radius: 40px; margin-top: 8px; font-size: 0.9rem; font-weight: 500; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-left: 4px solid #f59e0b; }
+        .table-wrapper { overflow-x: auto; border-radius: 20px; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+        th { background: #eef2ff; padding: 14px 8px; text-align: center; font-weight: 600; color: #0f3b5c; }
+        td { padding: 12px 8px; text-align: center; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
+        .valor-destaque { font-weight: 700; color: #0f5c3e; }
+        .total-box { background: #f8fafc; border-radius: 20px; padding: 16px; margin-top: 16px; border: 1px solid #e2edf2; }
+        .total-row { display: flex; justify-content: space-between; padding: 10px 0; font-size: 1rem; border-bottom: 1px dashed #cbd5e1; }
+        .total-gross { background: #e6f7f0; border-radius: 20px; padding: 12px; margin-top: 12px; font-weight: 800; }
+        .empty-message { text-align: center; padding: 40px; color: #6c757d; font-style: italic; }
+        footer { text-align: center; font-size: 0.75rem; color: #5f6c7a; margin-top: 20px; }
+        hr { margin: 12px 0; }
+        .disabled-field { opacity: 0.6; pointer-events: none; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); align-items: center; justify-content: center; z-index: 1000; }
+        .modal-content { background: white; max-width: 600px; width: 90%; border-radius: 32px; padding: 24px; box-shadow: 0 20px 35px rgba(0,0,0,0.2); }
+        .modal-header { font-size: 1.4rem; font-weight: 600; margin-bottom: 20px; }
+        .modal-buttons { display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px; }
+        .hidden-value { filter: blur(4px); background: #f0f0f0; border-radius: 8px; display: inline-block; padding: 0 4px; cursor: pointer; }
+        .file-input-label { display: inline-block; background: #9b59b6; color: white; border-radius: 60px; padding: 12px 18px; cursor: pointer; font-size: 1rem; font-weight: 600; text-align: center; }
+        .file-input-label:hover { background: #7d3c98; }
+        #fileRestore { display: none; }
+        @media (max-width: 700px) {
+            .card { padding: 16px; }
+            th, td { font-size: 0.75rem; padding: 8px 4px; }
+            button { padding: 10px 14px; }
+            .row-2inputs { flex-direction: column; }
+            .tab-btn { font-size: 0.7rem; padding: 10px 4px; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <!-- Abas -->
+    <div class="tabs">
+        <button class="tab-btn active" data-tab="tab1">💰 Salário Base</button>
+        <button class="tab-btn" data-tab="tab2">📅 Registrar Jornada</button>
+        <button class="tab-btn" data-tab="tab3">📊 Resumo Financeiro</button>
+        <button class="tab-btn" data-tab="tab4">📋 Histórico</button>
+    </div>
+
+    <!-- Aba 1 - Salário Base -->
+    <div id="tab1" class="tab-content active">
+        <div class="card">
+            <div class="card-header">
+                <span>💰 Salário Base</span>
+                <button id="btnToggleHide" class="btn-hide" style="padding: 6px 16px;">👁️ Esconder Valores</button>
+            </div>
+            <div class="input-group" style="max-width: 320px;">
+                <label>💵 Salário por Hora (S/H) - R$</label>
+                <input type="number" id="salarioHora" step="0.01" value="43.00">
+            </div>
+            <div class="badge">✅ Regras:<br> • Horas TRABALHADAS (HT): dias úteis = S/H; sábado = S/H + 50%; domingo/feriado = S/H + 100%<br> • Adicional PLANTÃO = 30% do S/H por cada hora NÃO trabalhada (HP - HT)<br> • Modos: "Plantão completo", "Apenas horas trabalhadas", "Apenas horas de plantão"</div>
+        </div>
+    </div>
+
+    <!-- Aba 2 - Registrar Jornada -->
+    <div id="tab2" class="tab-content">
+        <div class="card">
+            <div class="card-header">📅 Registrar Jornada</div>
+            <div class="input-group">
+                <label>📆 Data (calendário)</label>
+                <input type="date" id="dataPlantao" value="2026-04-18">
+                <div id="infoTipoDia" class="info-dia">🔍 Selecione uma data</div>
+            </div>
+            <div class="inline-check"><input type="checkbox" id="feriadoCheck"><label>🔴 Marcar como FERIADO (HT com +100%)</label></div>
+            <div class="input-group">
+                <label>📌 Modo de registro</label>
+                <select id="modoRegistro">
+                    <option value="completo">Plantão completo (HP + HT)</option>
+                    <option value="soHT">Apenas horas trabalhadas (sem adicional de plantão)</option>
+                    <option value="soHP">Apenas horas de plantão (sem HT, só adicional)</option>
+                </select>
+            </div>
+            <hr>
+            <div id="plantaoSection">
+                <div class="input-group"><label>⏱️ HORÁRIO DO PLANTÃO</label>
+                    <div class="row-2inputs"><div><label>Entrada</label><input type="time" id="plantaoInicio" value="07:56"></div><div><label>Saída</label><input type="time" id="plantaoFim" value="23:59"></div></div>
+                </div>
+            </div>
+            <div id="trabalhoSection">
+                <div class="input-group"><label>🕒 HORÁRIO DO TRABALHO EFETIVO</label>
+                    <div class="row-2inputs"><div><label>Início</label><input type="time" id="trabalhoInicio" value="07:56"></div><div><label>Fim</label><input type="time" id="trabalhoFim" value="11:18"></div></div>
+                </div>
+            </div>
+            <div class="input-group"><label>📊 Horas calculadas (podem ser ajustadas)</label>
+                <div class="row-2inputs"><div><label>HP (h)</label><input type="number" id="horasPlantao" step="0.5" min="0" value="16.05"></div><div><label>HT (h)</label><input type="number" id="horasTrabalhadas" step="0.5" min="0" value="3.37"></div></div>
+            </div>
+            <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px;">
+                <button id="btnAdicionar">➕ Adicionar</button>
+                <button id="btnLimparTodos" class="btn-secondary">🗑️ Limpar todos</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Aba 3 - Resumo Financeiro -->
+    <div id="tab3" class="tab-content">
+        <div class="card">
+            <div class="card-header">📊 Resumo Financeiro</div>
+            <div class="total-box">
+                <div class="total-row"><span>🎯 Adicional Plantão (30% S/H × horas não trab.):</span><strong id="totalAdicionalPlantao" class="valor-monetario">R$ 0,00</strong></div>
+                <div class="total-row total-gross"><span>🏆 TOTAL GERAL:</span><strong id="totalGeral" class="valor-monetario" style="font-size: 1.4rem;">R$ 0,00</strong></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Aba 4 - Histórico -->
+    <div id="tab4" class="tab-content">
+        <div class="card">
+            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <span>📋 Histórico de Registros</span>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button id="btnExportarExcel" class="btn-excel">📊 Relatório Excel</button>
+                    <button id="btnExportarBackup" class="btn-backup">💾 Exportar Backup</button>
+                    <label for="fileRestore" class="file-input-label btn-restore">📂 Carregar Backup</label>
+                    <input type="file" id="fileRestore" accept=".xlsx, .xls, .csv">
+                </div>
+            </div>
+            <div class="table-wrapper">
+                <table>
+                    <thead><tr><th>Data</th><th>Dia</th><th>Tipo</th><th>Modo</th><th>HP (h)</th><th>HT (h)</th><th>Horas não trab.</th><th>Adicional</th><th>Valor HT</th><th>Total</th><th>Ações</th></tr></thead>
+                    <tbody id="tbodyRegistros"><tr><td colspan="11" class="empty-message">Nenhum registro. Adicione uma jornada.压</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <footer>🔹 As horas de plantão (HP) são calculadas como (saída - entrada plantão), e as horas trabalhadas (HT) como (fim - início trabalho). O adicional plantão incide sobre (HP - HT).</footer>
+</div>
+
+<!-- Modal de edição -->
+<div id="editModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">✏️ Editar Registro</div>
+        <div class="input-group"><label>Data</label><input type="date" id="editData"></div>
+        <div class="inline-check"><input type="checkbox" id="editFeriado"><label>Feriado</label></div>
+        <div class="input-group"><label>Modo</label><select id="editModo"><option value="completo">Plantão completo</option><option value="soHT">Apenas horas trabalhadas</option><option value="soHP">Apenas horas de plantão</option></select></div>
+        <div class="row-2inputs"><div><label>Entrada plantão</label><input type="time" id="editPlantaoInicio"></div><div><label>Saída plantão</label><input type="time" id="editPlantaoFim"></div></div>
+        <div class="row-2inputs"><div><label>Início trabalho</label><input type="time" id="editTrabalhoInicio"></div><div><label>Fim trabalho</label><input type="time" id="editTrabalhoFim"></div></div>
+        <div class="row-2inputs"><div><label>HP (h)</label><input type="number" id="editHP" step="0.5"></div><div><label>HT (h)</label><input type="number" id="editHT" step="0.5"></div></div>
+        <div class="modal-buttons"><button id="btnSaveEdit">💾 Salvar</button><button id="btnCancelEdit" class="btn-secondary">Cancelar</button></div>
+    </div>
+</div>
+
+<script>
+    // ---------- Funções de data/hora ----------
+    function parseLocalDate(dateStr) {
+        const [year, month, day] = dateStr.split('-').map(Number);
+        return new Date(year, month - 1, day);
+    }
+    function getNomeDiaSemana(dateStr) {
+        const date = parseLocalDate(dateStr);
+        const dias = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+        return dias[date.getDay()];
+    }
+    function getMultiplicadorHT(dateStr, isHoliday) {
+        if (isHoliday) return 2.0;
+        const diaSem = parseLocalDate(dateStr).getDay();
+        if (diaSem === 0) return 2.0;
+        if (diaSem === 6) return 1.5;
+        return 1.0;
+    }
+    function getTipoTexto(dateStr, isHoliday) {
+        if (isHoliday) return 'FERIADO';
+        const diaSem = parseLocalDate(dateStr).getDay();
+        if (diaSem === 0) return 'DOMINGO';
+        if (diaSem === 6) return 'SÁBADO';
+        return 'DIA ÚTIL';
+    }
+    function calcularHoras(inicioStr, fimStr) {
+        if (!inicioStr || !fimStr) return 0;
+        const [hInicio, mInicio] = inicioStr.split(':').map(Number);
+        const [hFim, mFim] = fimStr.split(':').map(Number);
+        let minutosInicio = hInicio * 60 + mInicio;
+        let minutosFim = hFim * 60 + mFim;
+        let diff = minutosFim - minutosInicio;
+        if (diff < 0) diff += 24 * 60;
+        return diff / 60;
+    }
+
+    function atualizarHorasCalculadas() {
+        const modo = document.getElementById('modoRegistro').value;
+        let hp = 0, ht = 0;
+        if (modo !== 'soHT') hp = calcularHoras(plantaoInicio.value, plantaoFim.value);
+        if (modo !== 'soHP') ht = calcularHoras(trabalhoInicio.value, trabalhoFim.value);
+        if (modo === 'soHT') hp = ht;
+        if (modo === 'soHP') ht = 0;
+        horasPlantaoInput.value = hp.toFixed(2);
+        horasTrabalhadasInput.value = ht.toFixed(2);
+    }
+
+    function toggleCamposPorModo() {
+        const modo = modoRegistro.value;
+        const plantaoDiv = document.getElementById('plantaoSection');
+        const trabalhoDiv = document.getElementById('trabalhoSection');
+        const hpInput = horasPlantaoInput, htInput = horasTrabalhadasInput;
+        if (modo === 'soHT') {
+            plantaoDiv.classList.add('disabled-field'); trabalhoDiv.classList.remove('disabled-field');
+            hpInput.disabled = true; htInput.disabled = false;
+        } else if (modo === 'soHP') {
+            plantaoDiv.classList.remove('disabled-field'); trabalhoDiv.classList.add('disabled-field');
+            hpInput.disabled = false; htInput.disabled = true;
+            horasTrabalhadasInput.value = 0;
+        } else {
+            plantaoDiv.classList.remove('disabled-field'); trabalhoDiv.classList.remove('disabled-field');
+            hpInput.disabled = false; htInput.disabled = false;
+        }
+        atualizarHorasCalculadas();
+    }
+
+    function atualizarInfoDia() {
+        const data = dataInput.value;
+        if (!data) { infoTipoDiaDiv.innerHTML = '⚠️ Selecione uma data'; return; }
+        const isHoliday = feriadoCheck.checked;
+        const nomeDia = getNomeDiaSemana(data);
+        const tipo = getTipoTexto(data, isHoliday);
+        const mult = getMultiplicadorHT(data, isHoliday);
+        const salario = obterSalarioHora();
+        const valorHora = salario * mult;
+        let perc = '';
+        if (mult === 1.0) perc = `100% = ${formatMoney(salario)}`;
+        else if (mult === 1.5) perc = `150% = ${formatMoney(valorHora)} (S/H + 50%)`;
+        else perc = `200% = ${formatMoney(valorHora)} (S/H + 100%)`;
+        infoTipoDiaDiv.innerHTML = `📅 ${nomeDia} (${tipo}) → Hora trabalhada vale ${perc}.`;
+        if (isHoliday) infoTipoDiaDiv.innerHTML += ` 🔴 FERIADO`;
+        aplicarOcultacao();
+    }
+
+    // ---------- Formatação e ocultação de valores ----------
+    let valoresOcultos = false;
+    function formatMoney(value) {
+        return `R$ ${value.toFixed(2)}`;
+    }
+    function obterSalarioHora() {
+        let v = parseFloat(salarioInput.value);
+        return isNaN(v) || v < 0 ? 0 : v;
+    }
+    function aplicarOcultacao() {
+        const elements = document.querySelectorAll('.valor-monetario, .valor-ocultavel');
+        elements.forEach(el => {
+            if (valoresOcultos) {
+                el.classList.add('hidden-value');
+                el.style.filter = 'blur(4px)';
+                el.style.background = '#f0f0f0';
+                el.style.display = 'inline-block';
+                el.style.padding = '0 4px';
+                el.style.borderRadius = '8px';
+            } else {
+                el.classList.remove('hidden-value');
+                el.style.filter = 'none';
+                el.style.background = 'none';
+                el.style.padding = '0';
+            }
+        });
+        const salarioInputEl = document.getElementById('salarioHora');
+        if (valoresOcultos) {
+            salarioInputEl.type = 'password';
+            salarioInputEl.style.width = '120px';
+        } else {
+            salarioInputEl.type = 'number';
+        }
+    }
+    function toggleOcultarValores() {
+        valoresOcultos = !valoresOcultos;
+        localStorage.setItem('valoresOcultos', valoresOcultos);
+        const btn = document.getElementById('btnToggleHide');
+        btn.textContent = valoresOcultos ? '👁️ Mostrar Valores' : '👁️ Esconder Valores';
+        aplicarOcultacao();
+        atualizarInterface();
+    }
+
+    // ---------- Dados e persistência ----------
+    let registros = [];
+    let proximoId = 1;
+    let editandoId = null;
+
+    const salarioInput = document.getElementById('salarioHora');
+    const dataInput = document.getElementById('dataPlantao');
+    const feriadoCheck = document.getElementById('feriadoCheck');
+    const modoRegistro = document.getElementById('modoRegistro');
+    const horasPlantaoInput = document.getElementById('horasPlantao');
+    const horasTrabalhadasInput = document.getElementById('horasTrabalhadas');
+    const plantaoInicio = document.getElementById('plantaoInicio');
+    const plantaoFim = document.getElementById('plantaoFim');
+    const trabalhoInicio = document.getElementById('trabalhoInicio');
+    const trabalhoFim = document.getElementById('trabalhoFim');
+    const btnAdicionar = document.getElementById('btnAdicionar');
+    const btnLimparTodos = document.getElementById('btnLimparTodos');
+    const btnExportarExcel = document.getElementById('btnExportarExcel');
+    const btnExportarBackup = document.getElementById('btnExportarBackup');
+    const fileRestore = document.getElementById('fileRestore');
+    const btnToggleHide = document.getElementById('btnToggleHide');
+    const tbody = document.getElementById('tbodyRegistros');
+    const totalAdicionalPlantaoSpan = document.getElementById('totalAdicionalPlantao');
+    const totalGeralSpan = document.getElementById('totalGeral');
+    const infoTipoDiaDiv = document.getElementById('infoTipoDia');
+
+    const modal = document.getElementById('editModal');
+    const editData = document.getElementById('editData');
+    const editFeriado = document.getElementById('editFeriado');
+    const editModo = document.getElementById('editModo');
+    const editPlantaoInicio = document.getElementById('editPlantaoInicio');
+    const editPlantaoFim = document.getElementById('editPlantaoFim');
+    const editTrabalhoInicio = document.getElementById('editTrabalhoInicio');
+    const editTrabalhoFim = document.getElementById('editTrabalhoFim');
+    const editHP = document.getElementById('editHP');
+    const editHT = document.getElementById('editHT');
+    const btnSaveEdit = document.getElementById('btnSaveEdit');
+    const btnCancelEdit = document.getElementById('btnCancelEdit');
+
+    function calcularValoresRegistro(reg, salarioHora) {
+        let hp = reg.hoursOnDuty;
+        let ht = reg.hoursWorked;
+        let horasNaoTrab = Math.max(0, hp - ht);
+        let adicionalPlantao = 0;
+        if (reg.modo === 'soHT') {
+            adicionalPlantao = 0;
+            horasNaoTrab = 0;
+        } else if (reg.modo === 'soHP') {
+            ht = 0;
+            horasNaoTrab = hp;
+            adicionalPlantao = hp * (salarioHora * 0.30);
+        } else {
+            adicionalPlantao = horasNaoTrab * (salarioHora * 0.30);
+        }
+        const mult = getMultiplicadorHT(reg.date, reg.isHoliday);
+        const valorHT = ht * salarioHora * mult;
+        const total = adicionalPlantao + valorHT;
+        const tipoTexto = getTipoTexto(reg.date, reg.isHoliday);
+        let modoTexto = reg.modo === 'soHT' ? 'só HT' : (reg.modo === 'soHP' ? 'só HP' : 'completo');
+        return { adicionalPlantao, valorHT, total, horasNaoTrab, mult, tipoTexto, modoTexto, htEfetiva: ht };
+    }
+
+    function atualizarInterface() {
+        const salario = obterSalarioHora();
+        let somaAdicional = 0, somaTotal = 0;
+        tbody.innerHTML = '';
+        if (registros.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="11" class="empty-message">Nenhum registro. Adicione uma jornada.压</td></tr>';
+        } else {
+            registros.forEach(reg => {
+                const vals = calcularValoresRegistro(reg, salario);
+                somaAdicional += vals.adicionalPlantao;
+                somaTotal += vals.total;
+                const [y,m,d] = reg.date.split('-');
+                const dataFmt = `${d}/${m}/${y}`;
+                const nomeDia = getNomeDiaSemana(reg.date);
+                const tr = document.createElement('tr');
+                const adicionalStr = valoresOcultos ? '••••' : formatMoney(vals.adicionalPlantao);
+                const valorHTStr = valoresOcultos ? '••••' : formatMoney(vals.valorHT);
+                const totalStr = valoresOcultos ? '••••' : formatMoney(vals.total);
+                tr.innerHTML = `
+                    <td>${dataFmt}</td><td><strong>${nomeDia}</strong></td><td><span class="badge">${vals.tipoTexto}</span></td>
+                    <td>${vals.modoTexto}</td><td>${reg.hoursOnDuty.toFixed(2)}</td><td>${vals.htEfetiva.toFixed(2)}</td>
+                    <td>${vals.horasNaoTrab.toFixed(2)}</td><td class="valor-ocultavel valor-destaque">${adicionalStr}</td>
+                    <td class="valor-ocultavel valor-destaque">${valorHTStr}</td><td class="valor-ocultavel valor-destaque">${totalStr}</td>
+                    <td><button class="btn-edit" data-id="${reg.id}" style="background:#f59e0b; padding:6px 12px;">✏️ Editar</button> <button class="btn-danger btn-excluir" data-id="${reg.id}" style="padding:6px 12px;">🗑️</button></td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+        totalAdicionalPlantaoSpan.innerText = valoresOcultos ? '••••' : formatMoney(somaAdicional);
+        totalGeralSpan.innerText = valoresOcultos ? '••••' : formatMoney(somaTotal);
+        aplicarOcultacao();
+        document.querySelectorAll('.btn-excluir').forEach(btn => btn.addEventListener('click', (e) => {
+            registros = registros.filter(r => r.id != btn.getAttribute('data-id'));
+            salvarLocalStorage();
+            atualizarInterface();
+        }));
+        document.querySelectorAll('.btn-edit').forEach(btn => btn.addEventListener('click', (e) => {
+            abrirModalEdicao(parseInt(btn.getAttribute('data-id')));
+        }));
+    }
+
+    function abrirModalEdicao(id) {
+        const reg = registros.find(r => r.id === id);
+        if (!reg) return;
+        editandoId = id;
+        editData.value = reg.date;
+        editFeriado.checked = reg.isHoliday;
+        editModo.value = reg.modo;
+        editPlantaoInicio.value = reg.plantaoInicio || '';
+        editPlantaoFim.value = reg.plantaoFim || '';
+        editTrabalhoInicio.value = reg.trabalhoInicio || '';
+        editTrabalhoFim.value = reg.trabalhoFim || '';
+        editHP.value = reg.hoursOnDuty;
+        editHT.value = reg.hoursWorked;
+        modal.style.display = 'flex';
+    }
+
+    function fecharModal() { modal.style.display = 'none'; editandoId = null; }
+
+    function salvarEdicao() {
+        if (editandoId === null) return;
+        const index = registros.findIndex(r => r.id === editandoId);
+        if (index === -1) return;
+        const modo = editModo.value;
+        let hp = parseFloat(editHP.value);
+        let ht = parseFloat(editHT.value);
+        if (isNaN(hp)) hp = 0;
+        if (isNaN(ht)) ht = 0;
+        if (modo === 'soHT') hp = ht;
+        if (modo === 'soHP') ht = 0;
+        registros[index] = {
+            ...registros[index],
+            date: editData.value,
+            isHoliday: editFeriado.checked,
+            modo: modo,
+            plantaoInicio: editPlantaoInicio.value,
+            plantaoFim: editPlantaoFim.value,
+            trabalhoInicio: editTrabalhoInicio.value,
+            trabalhoFim: editTrabalhoFim.value,
+            hoursOnDuty: hp,
+            hoursWorked: ht
+        };
+        salvarLocalStorage();
+        atualizarInterface();
+        fecharModal();
+    }
+
+    function adicionarPlantao() {
+        const data = dataInput.value;
+        if (!data) { alert('Selecione uma data.'); return; }
+        const modo = modoRegistro.value;
+        let hp = parseFloat(horasPlantaoInput.value);
+        let ht = parseFloat(horasTrabalhadasInput.value);
+        if (isNaN(hp)) hp = 0;
+        if (isNaN(ht)) ht = 0;
+        if (modo === 'soHT') hp = ht;
+        if (modo === 'soHP') ht = 0;
+        if (modo === 'completo' && ht > hp) { alert('HT não pode exceder HP'); return; }
+        const novo = {
+            id: proximoId++,
+            date: data,
+            isHoliday: feriadoCheck.checked,
+            modo: modo,
+            plantaoInicio: plantaoInicio.value,
+            plantaoFim: plantaoFim.value,
+            trabalhoInicio: trabalhoInicio.value,
+            trabalhoFim: trabalhoFim.value,
+            hoursOnDuty: hp,
+            hoursWorked: ht
+        };
+        registros.push(novo);
+        salvarLocalStorage();
+        atualizarInterface();
+    }
+
+    function limparTodos() {
+        if (registros.length && confirm('Excluir TODOS os registros?')) { registros = []; salvarLocalStorage(); atualizarInterface(); }
+        else if (!registros.length) alert('Nenhum registro para excluir.');
+    }
+
+    // ---------- Relatório Excel com valores financeiros ----------
+    function exportarRelatorioExcel() {
+        if (registros.length === 0) { alert("Nenhum registro para exportar."); return; }
+        const salarioHora = obterSalarioHora();
+        const dados = [["Data completa","Dia da semana","Entrada plantão","Início horas trab.","Fim horas trab.","Fim do plantão","HP (h)","HT (h)","Adicional Plantão (R$)","Valor HT (R$)","Total do Período (R$)"]];
+        let somaAdicional = 0, somaValorHT = 0, somaTotalGeral = 0;
+        for (const reg of registros) {
+            const dataFmt = new Date(reg.date).toLocaleDateString('pt-BR');
+            const diaSemana = getNomeDiaSemana(reg.date);
+            let entradaPlantao = reg.plantaoInicio || '', saidaPlantao = reg.plantaoFim || '';
+            let inicioTrab = reg.trabalhoInicio || '', fimTrab = reg.trabalhoFim || '';
+            let hp = reg.hoursOnDuty, ht = reg.hoursWorked;
+            let adicional = 0, valorHT = 0, totalPeriodo = 0;
+            if (reg.modo === 'soHT') {
+                entradaPlantao = inicioTrab; saidaPlantao = fimTrab; hp = ht;
+                adicional = 0;
+                const mult = getMultiplicadorHT(reg.date, reg.isHoliday);
+                valorHT = ht * salarioHora * mult;
+                totalPeriodo = valorHT;
+            } else if (reg.modo === 'soHP') {
+                inicioTrab = ''; fimTrab = ''; ht = 0;
+                adicional = hp * (salarioHora * 0.30);
+                valorHT = 0;
+                totalPeriodo = adicional;
+            } else {
+                const horasNaoTrab = Math.max(0, hp - ht);
+                adicional = horasNaoTrab * (salarioHora * 0.30);
+                const mult = getMultiplicadorHT(reg.date, reg.isHoliday);
+                valorHT = ht * salarioHora * mult;
+                totalPeriodo = adicional + valorHT;
+            }
+            somaAdicional += adicional; somaValorHT += valorHT; somaTotalGeral += totalPeriodo;
+            dados.push([dataFmt, diaSemana, entradaPlantao, inicioTrab, fimTrab, saidaPlantao, hp, ht, adicional, valorHT, totalPeriodo]);
+        }
+        dados.push(["TOTAIS","","","","","","","", somaAdicional, somaValorHT, somaTotalGeral]);
+        const ws = XLSX.utils.aoa_to_sheet(dados);
+        ws['!cols'] = [{wch:15},{wch:15},{wch:15},{wch:20},{wch:15},{wch:15},{wch:10},{wch:10},{wch:18},{wch:15},{wch:18}];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Relatorio_Plantoes");
+        XLSX.writeFile(wb, `relatorio_plantoes_${new Date().toISOString().slice(0,19).replace(/:/g, '-')}.xlsx`);
+    }
+
+    // ---------- Exportar Backup (dados brutos) ----------
+    function exportarBackup() {
+        if (registros.length === 0) { alert("Nenhum registro para fazer backup."); return; }
+        const dadosBackup = [["id","date","isHoliday","modo","plantaoInicio","plantaoFim","trabalhoInicio","trabalhoFim","hoursOnDuty","hoursWorked"]];
+        for (const reg of registros) {
+            dadosBackup.push([reg.id, reg.date, reg.isHoliday ? "true" : "false", reg.modo, reg.plantaoInicio || "", reg.plantaoFim || "", reg.trabalhoInicio || "", reg.trabalhoFim || "", reg.hoursOnDuty, reg.hoursWorked]);
+        }
+        const ws = XLSX.utils.aoa_to_sheet(dadosBackup);
+        ws['!cols'] = [{wch:8},{wch:12},{wch:10},{wch:12},{wch:15},{wch:15},{wch:15},{wch:15},{wch:10},{wch:10}];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Backup_Registros");
+        XLSX.writeFile(wb, `backup_plantoes_${new Date().toISOString().slice(0,19).replace(/:/g, '-')}.xlsx`);
+    }
+
+    // ---------- Carregar Backup (restaurar dados) ----------
+    function carregarBackup(file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "" });
+            if (!rows || rows.length < 2) { alert("Arquivo inválido ou vazio."); return; }
+            const header = rows[0];
+            if (header[0] !== "id" || header[1] !== "date") { alert("Formato de backup não reconhecido."); return; }
+            const novosRegistros = [];
+            let maxId = 0;
+            for (let i = 1; i < rows.length; i++) {
+                const row = rows[i];
+                if (!row[1]) continue;
+                const id = parseInt(row[0]) || 0;
+                const date = row[1];
+                const isHoliday = row[2] === "true";
+                const modo = row[3] || "completo";
+                const plantaoInicio = row[4] || "";
+                const plantaoFim = row[5] || "";
+                const trabalhoInicio = row[6] || "";
+                const trabalhoFim = row[7] || "";
+                const hoursOnDuty = parseFloat(row[8]) || 0;
+                const hoursWorked = parseFloat(row[9]) || 0;
+                if (id > maxId) maxId = id;
+                novosRegistros.push({ id, date, isHoliday, modo, plantaoInicio, plantaoFim, trabalhoInicio, trabalhoFim, hoursOnDuty, hoursWorked });
+            }
+            if (novosRegistros.length === 0) { alert("Nenhum registro válido encontrado."); return; }
+            registros = novosRegistros;
+            proximoId = maxId + 1;
+            salvarLocalStorage();
+            atualizarInterface();
+            alert(`Backup restaurado! ${novosRegistros.length} registros carregados.`);
+        };
+        reader.onerror = () => alert("Erro ao ler o arquivo.");
+        reader.readAsArrayBuffer(file);
+    }
+
+    function salvarLocalStorage() {
+        localStorage.setItem('plantaoHorarios', JSON.stringify(registros));
+        localStorage.setItem('plantaoNextIdHorarios', proximoId.toString());
+    }
+
+    function carregarLocalStorage() {
+        const stored = localStorage.getItem('plantaoHorarios');
+        if (stored) {
+            registros = JSON.parse(stored).filter(r => r && typeof r === 'object').map(r => ({ ...r }));
+            if (registros.length) proximoId = Math.max(...registros.map(r => r.id)) + 1;
+        } else {
+            const hoje = new Date().toISOString().slice(0,10);
+            const sabado = new Date(); sabado.setDate(sabado.getDate() + ((6 - sabado.getDay() + 7) % 7 || 7));
+            const domingo = new Date(); domingo.setDate(domingo.getDate() + ((0 - domingo.getDay() + 7) % 7 || 7));
+            registros = [
+                { id:1, date:hoje, isHoliday:false, modo:'completo', plantaoInicio:'08:00', plantaoFim:'20:00', trabalhoInicio:'09:00', trabalhoFim:'17:00', hoursOnDuty:12, hoursWorked:8 },
+                { id:2, date:sabado.toISOString().slice(0,10), isHoliday:false, modo:'completo', plantaoInicio:'10:00', plantaoFim:'22:00', trabalhoInicio:'14:00', trabalhoFim:'18:00', hoursOnDuty:12, hoursWorked:4 },
+                { id:3, date:domingo.toISOString().slice(0,10), isHoliday:false, modo:'soHT', plantaoInicio:'', plantaoFim:'', trabalhoInicio:'08:00', trabalhoFim:'12:00', hoursOnDuty:4, hoursWorked:4 }
+            ];
+            proximoId = 4;
+            salvarLocalStorage();
+        }
+        const savedId = localStorage.getItem('plantaoNextIdHorarios');
+        if (savedId && !isNaN(parseInt(savedId))) proximoId = parseInt(savedId);
+        else if (registros.length) proximoId = Math.max(...registros.map(r => r.id)) + 1;
+        else proximoId = 1;
+        const savedHide = localStorage.getItem('valoresOcultos');
+        valoresOcultos = savedHide === 'true';
+        const btn = document.getElementById('btnToggleHide');
+        if (btn) btn.textContent = valoresOcultos ? '👁️ Mostrar Valores' : '👁️ Esconder Valores';
+    }
+
+    // ---------- Controle das abas ----------
+    function initTabs() {
+        const tabs = document.querySelectorAll('.tab-btn');
+        const contents = document.querySelectorAll('.tab-content');
+        tabs.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const tabId = btn.getAttribute('data-tab');
+                contents.forEach(content => content.classList.remove('active'));
+                tabs.forEach(b => b.classList.remove('active'));
+                document.getElementById(tabId).classList.add('active');
+                btn.classList.add('active');
+            });
+        });
+    }
+
+    function configurarEventos() {
+        salarioInput.addEventListener('input', () => atualizarInterface());
+        dataInput.addEventListener('input', atualizarInfoDia);
+        feriadoCheck.addEventListener('change', atualizarInfoDia);
+        modoRegistro.addEventListener('change', () => { toggleCamposPorModo(); atualizarInterface(); });
+        btnAdicionar.addEventListener('click', adicionarPlantao);
+        btnLimparTodos.addEventListener('click', limparTodos);
+        btnExportarExcel.addEventListener('click', exportarRelatorioExcel);
+        btnExportarBackup.addEventListener('click', exportarBackup);
+        fileRestore.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                if (confirm("Ao carregar um backup, os dados atuais serão SUBSTITUÍDOS. Deseja continuar?")) {
+                    carregarBackup(e.target.files[0]);
+                }
+                fileRestore.value = '';
+            }
+        });
+        btnToggleHide.addEventListener('click', toggleOcultarValores);
+        const horarios = [plantaoInicio, plantaoFim, trabalhoInicio, trabalhoFim];
+        horarios.forEach(h => h.addEventListener('input', atualizarHorasCalculadas));
+        const validar = () => { let hp = parseFloat(horasPlantaoInput.value), ht = parseFloat(horasTrabalhadasInput.value); if (!isNaN(hp) && !isNaN(ht) && ht > hp && modoRegistro.value === 'completo') { alert('HT não pode superar HP'); horasTrabalhadasInput.value = hp; } };
+        horasPlantaoInput.addEventListener('change', validar);
+        horasTrabalhadasInput.addEventListener('change', validar);
+        [horasPlantaoInput, horasTrabalhadasInput, dataInput].forEach(i => i.addEventListener('keypress', e => { if(e.key === 'Enter') adicionarPlantao(); }));
+        btnSaveEdit.addEventListener('click', salvarEdicao);
+        btnCancelEdit.addEventListener('click', fecharModal);
+        window.addEventListener('click', e => { if(e.target === modal) fecharModal(); });
+    }
+
+    function init() {
+        carregarLocalStorage();
+        configurarEventos();
+        toggleCamposPorModo();
+        atualizarHorasCalculadas();
+        atualizarInterface();
+        if (!dataInput.value) dataInput.value = new Date().toISOString().slice(0,10);
+        atualizarInfoDia();
+        aplicarOcultacao();
+        initTabs();
+    }
+    init();
+</script>
+</body>
+</html>
